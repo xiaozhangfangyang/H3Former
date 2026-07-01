@@ -1,0 +1,13 @@
+torch
+torchvision
+timm
+yacs
+einops
+PyYAML
+tqdm
+numpy
+pandas
+scipy
+Pillow
+opencv-python
+matplotlib

@@ -1,0 +1,34 @@
+dataset:
+  name: dogs
+  root: /path/to/Stanford_Dogs
+  num_classes: 120
+  image_size: 448
+  resize: 512
+
+model:
+  name: h3former
+  backbone: swin_base
+  num_classes: 120
+  drop_path: 0.2
+
+saam:
+  num_hyperedges: 16
+  mapping_dim: 768
+
+hhcl:
+  enabled: true
+  alpha: 1.0
+  curvature: 0.1
+  temperature: 0.1
+  omega_h: 0.1
+  omega_e: 0.1
+  omega_p: 0.1
+  hierarchy_levels: [16, 8, 4, 2, 1]
+
+checkpoint:
+  path: checkpoints/dogs/h3former_dogs.pth
+
+eval:
+  batch_size: 16
+  num_workers: 4
+  recorded_best_accuracy: 95.524
