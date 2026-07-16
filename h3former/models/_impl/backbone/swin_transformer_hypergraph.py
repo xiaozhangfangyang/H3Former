@@ -8,12 +8,8 @@ import torch
 import torch.nn as nn
 import torch.utils.checkpoint as checkpoint
 from timm.layers import DropPath, to_2tuple, trunc_normal_
-from timm.loss import LabelSmoothingCrossEntropy
+from h3former.losses import HyperbolicHierarchicalContrastiveLoss
 from h3former.models._impl.token2region import SoftHGNN2_with_SwinAttention
-from h3former.models._impl.hyperbolic_con_loss import tree_structure_contrastive_loss, hierarchical_aggregate
-from h3former.models._impl.new_gnn import DenseGCNWithEdges
-from h3former.models._impl.gnn import DenseGCN
-from h3former.models._impl.token2region_2025 import SoftHGNN
 try:
 	import os, sys
 
@@ -620,7 +616,15 @@ class SwinTransformer(nn.Module):
 
 		self.apply(self._init_weights)
 		self.mergeclassifier = StructureGuidedTokenMergeClassifier()
-		self.ce = LabelSmoothingCrossEntropy(smoothing=0.1)
+		self.hhcl = HyperbolicHierarchicalContrastiveLoss(
+			alpha=1.0,
+			curvature=0.1,
+			temperature=0.1,
+			omega_h=0.1,
+			omega_e=0.1,
+			omega_p=0.1,
+			hierarchy_levels=(16, 8, 4, 2, 1),
+		)
 
 
 		# self.gnn = DenseGCNWithEdges(dim=1024, depth=1, agg="uniform", residual=True, activation="gelu", dropout=0.1,return_edges=True,return_all_layers_edges=False)
@@ -678,27 +682,9 @@ class SwinTransformer(nn.Module):
 		# logits_final = self.head(x_region)
 
 
-		H0 = edge
-		H1 = hierarchical_aggregate(H0, group_size=2, mode='max')
-		H2 = hierarchical_aggregate(H1, group_size=2, mode='max')
-		H3 = hierarchical_aggregate(H2, group_size=2, mode='max')
-		H4 = hierarchical_aggregate(H3, group_size=2, mode='max')
-
-		H0 = self.avgpool(H0.permute(0, 2, 1)).squeeze(-1)  # 调整维度后池化
-		H1 = self.avgpool(H1.permute(0, 2, 1)).squeeze(-1)  # 调整维度后池化
-		H2 = self.avgpool(H2.permute(0, 2, 1)).squeeze(-1)  # 调整维度后池化
-		H3 = self.avgpool(H3.permute(0, 2, 1)).squeeze(-1)  # 调整维度后池化
-		H4 = self.avgpool(H4.permute(0, 2, 1)).squeeze(-1)  # 调整维度后池化
-
-		H_list = [H0,H1,H2, H4]
-
 		if labels is not None:
-			loss1 = tree_structure_contrastive_loss(H_list, c=0.1, tau=0.1, lam=1.0)
-			loss_region = self.ce(logits_final, labels)
-			if epoch > 5:
-				total_loss = loss_region + 0.1*loss1
-			else:
-				total_loss = loss_region
+			# Paper objective, active from the first epoch: CE + alpha * HHCL.
+			total_loss = self.hhcl(logits_final, labels, edge)["loss_total"]
 			return logits_final, total_loss,list_x_origin, list_att
 		else:
 			return logits_final

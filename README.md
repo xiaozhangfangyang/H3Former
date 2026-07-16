@@ -92,7 +92,23 @@ Recorded best accuracies from the released runs:
 
 ## Training
 
-This minimal release focuses on model definition, checkpoint loading, and evaluation. The training entrypoint is intentionally a placeholder for users who want to adapt the method to their own dataset and hardware setup.
+The model's label-aware forward path now applies the objective reported in the
+paper from the first epoch:
+
+```text
+L_total = L_CE + 1.0 * (0.1 * L_hcon + 0.1 * L_econ + 0.1 * L_hpop)
+```
+
+`L_hcon` and `L_econ` use class labels for supervised contrastive learning,
+and the hyperbolic terms use the curvature-scaled Lorentz model with `K = 0.1`.
+See [docs/paper_code_consistency.md](docs/paper_code_consistency.md) for the
+formula-to-code decisions.
+
+The release still does not claim a complete reproduction recipe: optimizer,
+learning-rate schedule, epoch count, and class-balanced batch sampler settings
+are not specified in the accepted proof. A training entrypoint should supply
+batches containing at least two examples of a class for those examples to
+participate in the supervised contrastive terms.
 
 ## Citation
 

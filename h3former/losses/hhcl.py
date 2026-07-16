@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, Optional
+from typing import Dict, Optional, Sequence
 
 import torch
 from torch import nn
@@ -22,13 +22,14 @@ class HyperbolicHierarchicalContrastiveLoss(nn.Module):
         omega_h: float = 0.1,
         omega_e: float = 0.1,
         omega_p: float = 0.1,
+        hierarchy_levels: Sequence[int] = (16, 8, 4, 2, 1),
     ) -> None:
         super().__init__()
         self.alpha = alpha
         self.omega_h = omega_h
         self.omega_e = omega_e
         self.omega_p = omega_p
-        self.tree_embedding = HierarchicalTreeEmbedding()
+        self.tree_embedding = HierarchicalTreeEmbedding(hierarchy_levels=hierarchy_levels, mode="max")
         self.hybrid_contrastive = HybridContrastiveLoss(temperature=temperature, curvature=curvature)
         self.popl = HypergraphPartialOrderPreservationLoss(curvature=curvature)
 

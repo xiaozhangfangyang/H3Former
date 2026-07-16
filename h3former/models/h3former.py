@@ -6,14 +6,11 @@ checkpoints can be loaded with ``strict=True``.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Sequence
 
 import torch
 
-from h3former.models._impl.hyperbolic_con_loss import (
-    hierarchical_aggregate,
-    tree_structure_contrastive_loss,
-)
+from h3former.losses import HyperbolicHierarchicalContrastiveLoss
 from h3former.models._impl.backbone.swin_transformer_hypergraph import (
     SwinTransformer as _TrainedSwinTransformer,
 )
@@ -32,6 +29,13 @@ class H3Former(_TrainedSwinTransformer):
         num_classes: int = 200,
         drop_path_rate: float = 0.2,
         window_size: Optional[int] = None,
+        hhcl_alpha: float = 1.0,
+        hhcl_curvature: float = 0.1,
+        hhcl_temperature: float = 0.1,
+        hhcl_omega_h: float = 0.1,
+        hhcl_omega_e: float = 0.1,
+        hhcl_omega_p: float = 0.1,
+        hhcl_hierarchy_levels: Sequence[int] = (16, 8, 4, 2, 1),
         **kwargs: Any,
     ) -> None:
         window_size = window_size or img_size // 32
@@ -48,6 +52,15 @@ class H3Former(_TrainedSwinTransformer):
         )
         model_kwargs.update(kwargs)
         super().__init__(**model_kwargs)
+        self.hhcl = HyperbolicHierarchicalContrastiveLoss(
+            alpha=hhcl_alpha,
+            curvature=hhcl_curvature,
+            temperature=hhcl_temperature,
+            omega_h=hhcl_omega_h,
+            omega_e=hhcl_omega_e,
+            omega_p=hhcl_omega_p,
+            hierarchy_levels=hhcl_hierarchy_levels,
+        )
 
     def forward(
         self,
@@ -59,24 +72,33 @@ class H3Former(_TrainedSwinTransformer):
     ):
         """Run inference or training.
 
-        Default behavior matches the trained implementation:
+        Default behavior keeps the released call interface:
         - evaluation: returns logits
-        - training with labels: returns the training tuple
+        - training with labels: returns the legacy training tuple, with the
+          objective replaced by the paper-defined HHCL
 
         When ``return_features`` or ``return_hypergraph`` is set, a dictionary is
         returned with paper-level names: logits, features, hyperedge_features and
         incidence_matrix.
         """
 
-        if not (return_features or return_hypergraph):
-            return super().forward(x, epoch, labels)
-
-        return self.forward_with_paper_outputs(
+        legacy_training_output = labels is not None and not (return_features or return_hypergraph)
+        result = self.forward_with_paper_outputs(
             x,
             epoch=epoch,
             labels=labels,
-            return_features=return_features,
-            return_hypergraph=return_hypergraph,
+            return_features=return_features or legacy_training_output,
+            return_hypergraph=return_hypergraph or legacy_training_output,
+        )
+        if return_features or return_hypergraph:
+            return result
+        if labels is None:
+            return result["logits"]
+        return (
+            result["logits"],
+            result["loss"],
+            result["multi_stage_features"],
+            result["attention_maps"],
         )
 
     def forward_with_paper_outputs(
@@ -128,7 +150,9 @@ class H3Former(_TrainedSwinTransformer):
                 }
             )
         if labels is not None:
-            result["loss"] = self._training_loss(logits, hyperedge_features, labels, epoch)
+            losses = self._training_loss(logits, hyperedge_features, labels)
+            result["loss"] = losses["loss_total"]
+            result["losses"] = losses
         return result
 
     def _training_loss(
@@ -136,21 +160,7 @@ class H3Former(_TrainedSwinTransformer):
         logits: torch.Tensor,
         hyperedge_features: torch.Tensor,
         labels: torch.Tensor,
-        epoch: int,
-    ) -> torch.Tensor:
-        # Preserve the trained HHCL calculation exactly, including the skipped
-        # H3 level in H_list.
-        h0 = hyperedge_features
-        h1 = hierarchical_aggregate(h0, group_size=2, mode="max")
-        h2 = hierarchical_aggregate(h1, group_size=2, mode="max")
-        h3 = hierarchical_aggregate(h2, group_size=2, mode="max")
-        h4 = hierarchical_aggregate(h3, group_size=2, mode="max")
-
-        h0 = self.avgpool(h0.permute(0, 2, 1)).squeeze(-1)
-        h1 = self.avgpool(h1.permute(0, 2, 1)).squeeze(-1)
-        h2 = self.avgpool(h2.permute(0, 2, 1)).squeeze(-1)
-        h4 = self.avgpool(h4.permute(0, 2, 1)).squeeze(-1)
-
-        loss_hhcl = tree_structure_contrastive_loss([h0, h1, h2, h4], c=0.1, tau=0.1, lam=1.0)
-        loss_ce = self.ce(logits, labels)
-        return loss_ce + 0.1 * loss_hhcl if epoch > 5 else loss_ce
+    ) -> Dict[str, torch.Tensor]:
+        # No epoch warm-up is applied: the paper defines alpha=1.0 for the
+        # complete objective throughout training.
+        return self.hhcl(logits, labels, hyperedge_features)
