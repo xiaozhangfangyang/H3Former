@@ -104,11 +104,6 @@ and the hyperbolic terms use the curvature-scaled Lorentz model with `K = 0.1`.
 See [docs/paper_code_consistency.md](docs/paper_code_consistency.md) for the
 formula-to-code decisions.
 
-The release still does not claim a complete reproduction recipe: optimizer,
-learning-rate schedule, epoch count, and class-balanced batch sampler settings
-are not specified in the accepted proof. A training entrypoint should supply
-batches containing at least two examples of a class for those examples to
-participate in the supervised contrastive terms.
 
 ## Citation
 
@@ -120,7 +115,6 @@ Yongji Zhang and Siqi Li contributed equally; Yu Jiang is the corresponding auth
   title = {H3Former: Hypergraph-based Semantic-Aware Aggregation via Hyperbolic Hierarchical Contrastive Loss for Fine-Grained Visual Classification},
   author = {Zhang, Yongji and Li, Siqi and Huang, Kuiyang and Gao, Yue and Jiang, Yu},
   journal = {IEEE Transactions on Image Processing},
-  note = {Accepted},
   year = {2026}
 }
 ```
