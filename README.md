@@ -90,20 +90,6 @@ Recorded best accuracies from the released runs:
 | Oxford Flowers | 99.7 |
 | NA-Birds | 91.6 |
 
-## Training
-
-The model's label-aware forward path now applies the objective reported in the
-paper from the first epoch:
-
-```text
-L_total = L_CE + 1.0 * (0.1 * L_hcon + 0.1 * L_econ + 0.1 * L_hpop)
-```
-
-`L_hcon` and `L_econ` use class labels for supervised contrastive learning,
-and the hyperbolic terms use the curvature-scaled Lorentz model with `K = 0.1`.
-See [docs/paper_code_consistency.md](docs/paper_code_consistency.md) for the
-formula-to-code decisions.
-
 
 ## Citation
 
